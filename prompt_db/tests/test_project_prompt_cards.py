@@ -37,6 +37,33 @@ class ProjectPromptCardsTests(unittest.TestCase):
             3,
         )
 
+    def test_caller_can_rollback_seed_transaction(self) -> None:
+        seed_project_prompt_cards(self.conn)
+
+        self.conn.rollback()
+
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM project_prompt_cards").fetchone()[0],
+            0,
+        )
+
+    def test_unchanged_seed_does_not_update_timestamp(self) -> None:
+        seed_project_prompt_cards(self.conn)
+        self.conn.execute(
+            "UPDATE project_prompt_cards SET updated_at = ? WHERE slug = ?",
+            ("2000-01-01 00:00:00", "technical-review"),
+        )
+
+        seed_project_prompt_cards(self.conn)
+
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT updated_at FROM project_prompt_cards WHERE slug = ?",
+                ("technical-review",),
+            ).fetchone()[0],
+            "2000-01-01 00:00:00",
+        )
+
     def test_every_seeded_body_carries_project_evidence_boundaries(self) -> None:
         seed_project_prompt_cards(self.conn)
         bodies = self.conn.execute(

@@ -82,13 +82,18 @@ def seed_project_prompt_cards(conn: sqlite3.Connection) -> None:
         for column in columns.split(",")
         if column.strip() != "slug"
     )
+    changed = " OR ".join(
+        f"project_prompt_cards.{column.strip()} IS NOT excluded.{column.strip()}"
+        for column in columns.split(",")
+        if column.strip() != "slug"
+    )
     conn.executemany(
         f"""
         INSERT INTO project_prompt_cards ({columns}) VALUES ({placeholders})
         ON CONFLICT(slug) DO UPDATE SET
             {updates},
             updated_at = datetime('now')
+        WHERE {changed}
         """,
         CARDS,
     )
-    conn.commit()
