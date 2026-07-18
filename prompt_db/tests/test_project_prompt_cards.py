@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import sqlite3
 import tempfile
@@ -150,6 +151,7 @@ class ProjectPromptApiTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join()
         app.DB_PATH = self.original_db_path
+        gc.collect()
         self.tempdir.cleanup()
 
     def request(
@@ -229,6 +231,64 @@ class ProjectPromptApiTests(unittest.TestCase):
 
         status, _ = self.request("GET", "/api/project-prompts/missing")
         self.assertEqual(status, 404)
+
+    def test_asset_personal_update_still_accepts_valid_json(self) -> None:
+        with closing(app.connect()) as conn:
+            source_id = conn.execute(
+                "INSERT INTO sources(name, url, commit_hash) VALUES (?, ?, ?)",
+                ("test source", "https://example.test/prompts", "test-commit"),
+            ).lastrowid
+            asset_id = conn.execute(
+                """
+                INSERT INTO prompt_assets(
+                    source_id, source_path, normalized_path, version, asset_type, category,
+                    title, body, body_format, json_metadata, excerpt, sha256, size_bytes, line_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    source_id,
+                    "prompts/review.md",
+                    "prompts/review.md",
+                    "v1",
+                    "prompt",
+                    "testing",
+                    "Imported test prompt",
+                    "Review the supplied material.",
+                    "markdown",
+                    None,
+                    "Review the supplied material.",
+                    "a" * 64,
+                    29,
+                    1,
+                ),
+            ).lastrowid
+            conn.commit()
+
+        status, result = self.request(
+            "POST",
+            f"/api/assets/{asset_id}/personal",
+            {"favorite": True, "rating": 5, "user_notes": "asset note"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+
+        status, detail = self.request("GET", f"/api/assets/{asset_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            {key: detail[key] for key in ("favorite", "rating", "user_notes")},
+            {"favorite": 1, "rating": 5, "user_notes": "asset note"},
+        )
+
+        status, listing = self.request("GET", "/api/assets?favorite=true")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["total"], 1)
+        self.assertEqual(
+            {
+                key: listing["items"][0][key]
+                for key in ("id", "favorite", "rating", "user_notes")
+            },
+            {"id": asset_id, "favorite": 1, "rating": 5, "user_notes": "asset note"},
+        )
 
     def test_project_personal_rejects_invalid_json_and_rating(self) -> None:
         path = "/api/project-prompts/technical-review/personal"
