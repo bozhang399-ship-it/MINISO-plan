@@ -10,6 +10,10 @@ const state = {
   selectedKey: null,
   selectedItem: null,
   listItems: [],
+  facetRequestVersion: 0,
+  listRequestVersion: 0,
+  detailRequestVersion: 0,
+  modeRequestVersion: 0,
 };
 
 const elements = Object.fromEntries([
@@ -71,14 +75,38 @@ function queryString() {
   return params;
 }
 
+function endpointForMode(mode) {
+  return mode === "project" ? "/api/project-prompts" : "/api/assets";
+}
+
+function createListSnapshot() {
+  return {
+    mode: state.mode,
+    endpoint: endpointForMode(state.mode),
+    query: queryString().toString(),
+    version: ++state.listRequestVersion,
+  };
+}
+
+function isCurrentListSnapshot(snapshot) {
+  return snapshot.version === state.listRequestVersion
+    && snapshot.mode === state.mode
+    && snapshot.endpoint === endpointForMode(state.mode)
+    && snapshot.query === queryString().toString();
+}
+
 async function loadFacets() {
-  if (state.mode === "project") {
+  const mode = state.mode;
+  const version = ++state.facetRequestVersion;
+  if (mode === "project") {
     const facets = await request("/api/project-prompts/facets");
+    if (version !== state.facetRequestVersion || mode !== state.mode) return;
     fillSelect(elements.topic, facets.topics || [], "全部专题");
     elements.topic.value = state.topic;
     return;
   }
   const facets = await request("/api/facets");
+  if (version !== state.facetRequestVersion || mode !== state.mode) return;
   fillSelect(elements.type, facets.types || [], "全部类型");
   fillSelect(elements.version, facets.versions || [], "全部版本");
   fillSelect(elements.category, facets.categories || [], "全部分类");
@@ -120,24 +148,33 @@ function renderList(items) {
 }
 
 async function loadItems(selectFirst = true) {
-  const endpoint = state.mode === "project" ? "/api/project-prompts" : "/api/assets";
-  const data = await request(`${endpoint}?${queryString()}`);
+  const snapshot = createListSnapshot();
+  const data = await request(`${snapshot.endpoint}?${snapshot.query}`);
+  if (!isCurrentListSnapshot(snapshot)) return;
   state.listItems = data.items || [];
   elements.count.textContent = data.total || 0;
   renderList(state.listItems);
   if (selectFirst && state.listItems.length && !state.selectedKey) {
-    await selectItem(state.mode === "project" ? state.listItems[0].slug : String(state.listItems[0].id));
+    const firstKey = snapshot.mode === "project" ? state.listItems[0].slug : String(state.listItems[0].id);
+    await selectItem(firstKey);
   }
 }
 
 async function selectItem(key) {
-  state.selectedKey = String(key);
+  const selectedKey = String(key);
+  const mode = state.mode;
+  const endpoint = endpointForMode(mode);
+  const version = ++state.detailRequestVersion;
+  state.selectedKey = selectedKey;
   renderList(state.listItems);
-  const endpoint = state.mode === "project" ? "/api/project-prompts" : "/api/assets";
-  const item = await request(`${endpoint}/${encodeURIComponent(state.selectedKey)}`);
+  const item = await request(`${endpoint}/${encodeURIComponent(selectedKey)}`);
+  if (version !== state.detailRequestVersion
+    || mode !== state.mode
+    || endpoint !== endpointForMode(state.mode)
+    || selectedKey !== state.selectedKey) return;
   state.selectedItem = item;
-  await request(`${endpoint}/${encodeURIComponent(state.selectedKey)}/view`, { method: "POST", body: "{}" });
   renderDetail(item);
+  request(`${endpoint}/${encodeURIComponent(selectedKey)}/view`, { method: "POST", body: "{}" }).catch(() => {});
 }
 
 function renderTags(values) {
@@ -206,15 +243,26 @@ function updateModeChrome() {
 }
 
 async function switchMode(mode) {
+  const modeVersion = ++state.modeRequestVersion;
+  state.facetRequestVersion += 1;
+  state.listRequestVersion += 1;
+  state.detailRequestVersion += 1;
   state.mode = mode;
   state.selectedKey = null;
   state.selectedItem = null;
   updateModeChrome();
   await loadFacets();
+  if (modeVersion !== state.modeRequestVersion || mode !== state.mode) return;
   await loadItems();
 }
 
-function refreshAfterFilter() { state.selectedKey = null; loadItems(); }
+function refreshAfterFilter() {
+  state.listRequestVersion += 1;
+  state.detailRequestVersion += 1;
+  state.selectedKey = null;
+  state.selectedItem = null;
+  loadItems();
+}
 
 elements.search.addEventListener("input", debounce(() => { state.q = elements.search.value.trim(); refreshAfterFilter(); }));
 elements.clearSearch.addEventListener("click", () => { elements.search.value = ""; state.q = ""; refreshAfterFilter(); });
