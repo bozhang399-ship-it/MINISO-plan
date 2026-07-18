@@ -10,7 +10,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from prompt_db.project_prompt_cards import seed_project_prompt_cards
+if __package__:
+    from .project_prompt_cards import seed_project_prompt_cards
+else:
+    from project_prompt_cards import seed_project_prompt_cards
 
 APP_DIR = Path(__file__).resolve().parent
 WEB_DIR = APP_DIR / "web"

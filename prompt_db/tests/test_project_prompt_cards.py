@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import gc
 import json
+import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import closing
 from http.client import HTTPConnection
@@ -20,6 +24,7 @@ from prompt_db.project_prompt_cards import seed_project_prompt_cards
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = PROJECT_ROOT / "prompt_db" / "schema.sql"
+APP_PATH = PROJECT_ROOT / "prompt_db" / "app.py"
 
 
 class ProjectPromptCardsTests(unittest.TestCase):
@@ -135,6 +140,42 @@ class ProjectPromptCardsTests(unittest.TestCase):
                 "专家质疑应对": 1,
             },
         )
+
+
+class ScriptEntrypointTests(unittest.TestCase):
+    def test_direct_script_entrypoint_starts_listening(self) -> None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+
+        process = subprocess.Popen(
+            [sys.executable, str(APP_PATH), "--host", "127.0.0.1", "--port", str(port)],
+            cwd=PROJECT_ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                return_code = process.poll()
+                if return_code is not None:
+                    _, stderr = process.communicate()
+                    self.fail(f"script exited before listening ({return_code}): {stderr}")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                        return
+                except OSError:
+                    time.sleep(0.05)
+            self.fail("script did not listen on the requested port")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate()
 
 
 class ProjectPromptApiTests(unittest.TestCase):
