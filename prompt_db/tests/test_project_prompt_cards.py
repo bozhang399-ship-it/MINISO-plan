@@ -290,6 +290,26 @@ class ProjectPromptApiTests(unittest.TestCase):
             {"id": asset_id, "favorite": 1, "rating": 5, "user_notes": "asset note"},
         )
 
+        status, result = self.request(
+            "POST",
+            f"/api/assets/{asset_id}/personal",
+            raw_body=b'{"favorite":"false","rating":5,"user_notes":"asset note"}',
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+
+        status, detail = self.request("GET", f"/api/assets/{asset_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(detail["favorite"], 0)
+
+        status, result = self.request(
+            "POST",
+            f"/api/assets/{asset_id}/personal",
+            {"favorite": "yes", "rating": 5, "user_notes": "asset note"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("error", result)
+
     def test_project_personal_rejects_invalid_json_and_rating(self) -> None:
         path = "/api/project-prompts/technical-review/personal"
         invalid_requests = (

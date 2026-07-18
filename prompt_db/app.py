@@ -40,6 +40,20 @@ def parse_bool(value: str | None) -> bool | None:
     return value.lower() in {"1", "true", "yes", "on"}
 
 
+def parse_json_boolean(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in {0, 1}:
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"1", "true"}:
+            return True
+        if normalized in {"0", "false"}:
+            return False
+    raise ValueError("favorite must be a boolean, 0 or 1, or 'true'/'false'")
+
+
 def parse_rating(value: object) -> int | None:
     if value is None or value == "":
         return None
@@ -303,7 +317,7 @@ class PromptDbHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.BAD_REQUEST)
             return
         payload = self.read_json()
-        favorite = 1 if parse_bool(str(payload.get("favorite", ""))) else 0
+        favorite = 1 if parse_json_boolean(payload.get("favorite", False)) else 0
         rating = parse_rating(payload.get("rating"))
         user_notes = str(payload.get("user_notes", ""))
 
@@ -502,7 +516,7 @@ class PromptDbHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.BAD_REQUEST)
             return
         payload = self.read_json()
-        favorite = 1 if payload.get("favorite") else 0
+        favorite = 1 if parse_json_boolean(payload.get("favorite", False)) else 0
         rating = payload.get("rating")
         if rating in {"", 0, "0"}:
             rating = None
