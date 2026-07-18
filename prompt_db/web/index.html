@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>提示词工作台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="筛选与模式">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <h1>提示词工作台</h1>
+          <p>研究决策与可复用资产</p>
+        </div>
+      </div>
+
+      <fieldset class="mode-switch">
+        <legend>资料视图</legend>
+        <label><input type="radio" name="libraryMode" value="project" checked> 项目专用</label>
+        <label><input type="radio" name="libraryMode" value="assets"> 原始素材</label>
+      </fieldset>
+
+      <label class="field-label" for="searchInput">搜索</label>
+      <div class="search-box">
+        <input id="searchInput" type="search" placeholder="输入主题、问题或关键词">
+        <button id="clearSearch" type="button" title="清空搜索" aria-label="清空搜索">×</button>
+      </div>
+
+      <div id="projectFilters">
+        <label class="field-label" for="topicFilter">项目专题</label>
+        <select id="topicFilter"></select>
+      </div>
+
+      <div id="assetFilters" class="hidden">
+        <label class="field-label" for="typeFilter">类型</label>
+        <select id="typeFilter"></select>
+        <label class="field-label" for="versionFilter">版本</label>
+        <select id="versionFilter"></select>
+        <label class="field-label" for="categoryFilter">分类</label>
+        <select id="categoryFilter"></select>
+      </div>
+
+      <label class="toggle-row">
+        <input id="favoriteOnly" type="checkbox">
+        <span>只看收藏</span>
+      </label>
+
+      <label id="showZhRow" class="toggle-row hidden">
+        <input id="showZh" type="checkbox" checked>
+        <span>显示中文辅助</span>
+      </label>
+
+      <div class="stats"><span id="resultCount">0</span><small id="resultLabel">张项目卡</small></div>
+    </aside>
+
+    <main class="workspace">
+      <section class="asset-list-panel" aria-label="提示词列表">
+        <div class="panel-head">
+          <div>
+            <p id="listEyebrow" class="eyebrow">PROJECT LIBRARY</p>
+            <h2 id="listTitle">项目专用提示词</h2>
+          </div>
+          <button id="reloadButton" class="ghost-button" type="button">刷新</button>
+        </div>
+        <div id="assetList" class="asset-list"></div>
+      </section>
+
+      <section class="detail-panel" aria-label="提示词详情">
+        <div id="emptyState" class="empty-state">
+          <h2>选择一张提示词卡</h2>
+          <p>从左侧专题中选择任务，在这里查看输入结构、质量检查与可直接复制的提示词。</p>
+        </div>
+
+        <article id="detailView" class="detail-view hidden">
+          <div class="detail-head">
+            <div>
+              <p id="detailMeta" class="eyebrow"></p>
+              <h2 id="detailTitle"></h2>
+              <p id="detailPath" class="path-line"></p>
+            </div>
+            <div class="detail-actions">
+              <button id="favoriteButton" class="icon-button" type="button" title="收藏" aria-label="收藏">☆</button>
+              <button id="copyButton" class="primary-button" type="button">复制提示词</button>
+            </div>
+          </div>
+
+          <div id="tagList" class="tag-list"></div>
+
+          <section id="projectFields" class="project-fields hidden">
+            <div class="project-field"><p class="section-label">适用场景</p><p id="useCase"></p></div>
+            <div class="project-field"><p class="section-label">待填资料</p><pre id="inputTemplate" class="structured-preview"></pre></div>
+            <div class="project-field"><p class="section-label">预期输出</p><pre id="expectedOutput" class="structured-preview"></pre></div>
+            <div class="project-field"><p class="section-label">质量检查</p><pre id="qualityChecks" class="structured-preview"></pre></div>
+          </section>
+
+          <section id="translationPanel" class="translation-panel hidden" aria-label="中文辅助">
+            <p class="eyebrow">中文辅助</p>
+            <h3 id="detailZhTitle"></h3>
+            <p id="detailZhSummary"></p>
+            <small id="detailTranslationMeta"></small>
+          </section>
+
+          <div class="personal-panel">
+            <label class="field-label" for="ratingInput">评分</label>
+            <select id="ratingInput"><option value="">未评分</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+            <label class="field-label" for="notesInput">我的备注</label>
+            <textarea id="notesInput" rows="4" placeholder="记录适用条件、改写方式或使用效果"></textarea>
+            <button id="savePersonalButton" class="primary-button" type="button">保存备注</button>
+            <span id="saveStatus" class="save-status" aria-live="polite"></span>
+          </div>
+
+          <p id="bodyLabel" class="section-label">提示词正文</p>
+          <pre id="bodyPreview" class="body-preview"></pre>
+        </article>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
