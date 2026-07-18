@@ -16,6 +16,7 @@ APP_DIR = Path(__file__).resolve().parent
 WEB_DIR = APP_DIR / "web"
 DB_PATH = APP_DIR / "prompt_assets.sqlite"
 SCHEMA_PATH = APP_DIR / "schema.sql"
+MAX_JSON_BODY_BYTES = 1_000_000
 
 
 def dict_rows(cursor: sqlite3.Cursor) -> list[dict]:
@@ -37,6 +38,24 @@ def parse_bool(value: str | None) -> bool | None:
     if value is None or value == "":
         return None
     return value.lower() in {"1", "true", "yes", "on"}
+
+
+def parse_rating(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError("rating must be an integer from 1 to 5")
+    if isinstance(value, int):
+        rating = value
+    elif isinstance(value, str) and value.strip().isdigit():
+        rating = int(value.strip())
+    else:
+        raise ValueError("rating must be an integer from 1 to 5")
+    if rating == 0:
+        return None
+    if not 1 <= rating <= 5:
+        raise ValueError("rating must be an integer from 1 to 5")
+    return rating
 
 
 def sanitize_limit(value: str | None, default: int = 40, maximum: int = 200) -> int:
@@ -89,19 +108,22 @@ class PromptDbHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path.endswith("/personal") and parsed.path.startswith("/api/project-prompts/"):
-            self.handle_update_project_prompt_personal(parsed.path)
-            return
-        if parsed.path.endswith("/view") and parsed.path.startswith("/api/project-prompts/"):
-            self.handle_mark_project_prompt_viewed(parsed.path)
-            return
-        if parsed.path.endswith("/personal") and parsed.path.startswith("/api/assets/"):
-            self.handle_update_personal(parsed.path)
-            return
-        if parsed.path.endswith("/view") and parsed.path.startswith("/api/assets/"):
-            self.handle_mark_viewed(parsed.path)
-            return
-        self.send_error(HTTPStatus.NOT_FOUND)
+        try:
+            if parsed.path.endswith("/personal") and parsed.path.startswith("/api/project-prompts/"):
+                self.handle_update_project_prompt_personal(parsed.path)
+                return
+            if parsed.path.endswith("/view") and parsed.path.startswith("/api/project-prompts/"):
+                self.handle_mark_project_prompt_viewed(parsed.path)
+                return
+            if parsed.path.endswith("/personal") and parsed.path.startswith("/api/assets/"):
+                self.handle_update_personal(parsed.path)
+                return
+            if parsed.path.endswith("/view") and parsed.path.startswith("/api/assets/"):
+                self.handle_mark_viewed(parsed.path)
+                return
+            self.send_error(HTTPStatus.NOT_FOUND)
+        except ValueError as error:
+            self.send_json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
 
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -115,11 +137,30 @@ class PromptDbHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            return {}
+        if not raw_length.isdecimal():
+            raise ValueError("Content-Length must be a non-negative integer")
+        length = int(raw_length)
+        if length > MAX_JSON_BODY_BYTES:
+            raise ValueError("JSON request body is too large")
         if length == 0:
             return {}
-        raw = self.rfile.read(length).decode("utf-8")
-        return json.loads(raw or "{}")
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("JSON request body is incomplete")
+        try:
+            decoded = raw.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError("JSON request body must be UTF-8") from error
+        try:
+            payload = json.loads(decoded)
+        except json.JSONDecodeError as error:
+            raise ValueError("JSON request body is malformed") from error
+        if not isinstance(payload, dict):
+            raise ValueError("JSON request body must be an object")
+        return payload
 
     def asset_id_from_path(self, path: str, suffix: str = "") -> int | None:
         trimmed = path.removeprefix("/api/assets/")
@@ -263,15 +304,7 @@ class PromptDbHandler(BaseHTTPRequestHandler):
             return
         payload = self.read_json()
         favorite = 1 if parse_bool(str(payload.get("favorite", ""))) else 0
-        rating = payload.get("rating")
-        if rating in {"", 0, "0", None}:
-            rating = None
-        else:
-            try:
-                rating = max(1, min(5, int(rating)))
-            except (TypeError, ValueError):
-                self.send_error(HTTPStatus.BAD_REQUEST, "rating must be an integer from 1 to 5")
-                return
+        rating = parse_rating(payload.get("rating"))
         user_notes = str(payload.get("user_notes", ""))
 
         with closing(connect()) as conn:

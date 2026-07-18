@@ -152,11 +152,21 @@ class ProjectPromptApiTests(unittest.TestCase):
         app.DB_PATH = self.original_db_path
         self.tempdir.cleanup()
 
-    def request(self, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+    def request(
+        self,
+        method: str,
+        path: str,
+        payload: dict | None = None,
+        raw_body: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict]:
         connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        headers = {"Content-Type": "application/json"} if body is not None else {}
-        connection.request(method, path, body=body, headers=headers)
+        body = raw_body if raw_body is not None else (
+            None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        )
+        request_headers = {"Content-Type": "application/json"} if body is not None else {}
+        request_headers.update(headers or {})
+        connection.request(method, path, body=body, headers=request_headers)
         response = connection.getresponse()
         raw = response.read().decode("utf-8")
         content_type = response.getheader("Content-Type", "")
@@ -219,6 +229,21 @@ class ProjectPromptApiTests(unittest.TestCase):
 
         status, _ = self.request("GET", "/api/project-prompts/missing")
         self.assertEqual(status, 404)
+
+    def test_project_personal_rejects_invalid_json_and_rating(self) -> None:
+        path = "/api/project-prompts/technical-review/personal"
+        invalid_requests = (
+            {"raw_body": b"{", "headers": None},
+            {"raw_body": b"[]", "headers": None},
+            {"raw_body": b"\xff", "headers": None},
+            {"raw_body": b"{}", "headers": {"Content-Length": "not-a-number"}},
+            {"payload": {"rating": "four"}, "headers": None},
+        )
+        for request_args in invalid_requests:
+            with self.subTest(request_args=request_args):
+                status, result = self.request("POST", path, **request_args)
+                self.assertEqual(status, 400)
+                self.assertIn("error", result)
 
 
 if __name__ == "__main__":
