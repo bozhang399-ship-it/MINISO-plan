@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import tempfile
+import threading
 import unittest
+from contextlib import closing
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
+from prompt_db import app
 from prompt_db.project_prompt_cards import seed_project_prompt_cards
 
 
@@ -126,6 +134,91 @@ class ProjectPromptCardsTests(unittest.TestCase):
                 "专家质疑应对": 1,
             },
         )
+
+
+class ProjectPromptApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.original_db_path = app.DB_PATH
+        app.DB_PATH = Path(self.tempdir.name) / "prompt_assets.sqlite"
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), app.PromptDbHandler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        app.DB_PATH = self.original_db_path
+        self.tempdir.cleanup()
+
+    def request(self, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+        connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        raw = response.read().decode("utf-8")
+        content_type = response.getheader("Content-Type", "")
+        connection.close()
+        return response.status, json.loads(raw) if raw and "application/json" in content_type else {}
+
+    def test_list_detail_and_personal_state_are_isolated_from_assets(self) -> None:
+        status, listing = self.request("GET", "/api/project-prompts?limit=999&offset=-10")
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["total"], 12)
+        self.assertEqual(listing["limit"], 200)
+        self.assertEqual(listing["offset"], 0)
+        first = listing["items"][0]
+        self.assertEqual(
+            set(first),
+            {"slug", "topic", "title", "summary", "use_case", "favorite", "rating"},
+        )
+
+        status, filtered = self.request("GET", f"/api/project-prompts?q={quote('审稿')}&favorite=false")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(filtered["total"], 1)
+
+        status, detail = self.request("GET", "/api/project-prompts/technical-review")
+        self.assertEqual(status, 200)
+        self.assertTrue({
+            "slug", "topic", "title", "summary", "use_case", "input_template", "prompt_body",
+            "expected_output", "quality_checks", "source_materials", "sort_order", "favorite",
+            "rating", "user_notes", "last_viewed_at",
+        }.issubset(detail))
+
+        status, result = self.request(
+            "POST",
+            "/api/project-prompts/technical-review/personal",
+            {"favorite": True, "rating": 4, "user_notes": "用于技术路线审查"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+
+        status, viewed = self.request("POST", "/api/project-prompts/technical-review/view")
+        self.assertEqual(status, 200)
+        self.assertTrue(viewed["ok"])
+
+        status, favorite_only = self.request("GET", "/api/project-prompts?favorite=true")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["slug"] for item in favorite_only["items"]], ["technical-review"])
+
+        with closing(sqlite3.connect(app.DB_PATH)) as conn:
+            personal = conn.execute(
+                "SELECT favorite, rating, user_notes, last_viewed_at FROM project_prompt_personal"
+            ).fetchone()
+            self.assertEqual(personal[:3], (1, 4, "用于技术路线审查"))
+            self.assertIsNotNone(personal[3])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM asset_personal").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM prompt_assets").fetchone()[0], 0)
+
+    def test_facets_and_unknown_slug(self) -> None:
+        status, facets = self.request("GET", "/api/project-prompts/facets")
+        self.assertEqual(status, 200)
+        self.assertEqual(sum(item["count"] for item in facets["topics"]), 12)
+
+        status, _ = self.request("GET", "/api/project-prompts/missing")
+        self.assertEqual(status, 404)
 
 
 if __name__ == "__main__":
