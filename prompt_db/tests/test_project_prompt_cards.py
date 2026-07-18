@@ -25,6 +25,7 @@ from prompt_db.project_prompt_cards import seed_project_prompt_cards
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = PROJECT_ROOT / "prompt_db" / "schema.sql"
 APP_PATH = PROJECT_ROOT / "prompt_db" / "app.py"
+PROCESS_CLEANUP_TIMEOUT_SECONDS = 2
 
 
 class ProjectPromptCardsTests(unittest.TestCase):
@@ -160,7 +161,7 @@ class ScriptEntrypointTests(unittest.TestCase):
             while time.monotonic() < deadline:
                 return_code = process.poll()
                 if return_code is not None:
-                    _, stderr = process.communicate()
+                    _, stderr = process.communicate(timeout=PROCESS_CLEANUP_TIMEOUT_SECONDS)
                     self.fail(f"script exited before listening ({return_code}): {stderr}")
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=0.1):
@@ -172,10 +173,13 @@ class ScriptEntrypointTests(unittest.TestCase):
             if process.poll() is None:
                 process.terminate()
                 try:
-                    process.communicate(timeout=5)
+                    process.communicate(timeout=PROCESS_CLEANUP_TIMEOUT_SECONDS)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                    process.communicate()
+                    try:
+                        process.communicate(timeout=PROCESS_CLEANUP_TIMEOUT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        self.fail("script did not exit after being terminated")
 
 
 class ProjectPromptApiTests(unittest.TestCase):
