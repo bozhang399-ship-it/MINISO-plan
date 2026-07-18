@@ -46,14 +46,24 @@ async function request(path, options = {}) {
   return response.json();
 }
 
-function reportActionError() {
+function clearListInteractionError() {
+  elements.list.querySelector(".interaction-error")?.remove();
+}
+
+function showInteractionError() {
   clearTimeout(state.statusTimer);
-  elements.saveStatus.textContent = "操作失败，请稍后重试";
-  state.statusTimer = setTimeout(() => { elements.saveStatus.textContent = ""; }, 3000);
+  if (state.selectedItem && !elements.detail.classList.contains("hidden")) {
+    elements.saveStatus.textContent = "操作失败，请稍后重试";
+    state.statusTimer = setTimeout(() => { elements.saveStatus.textContent = ""; }, 3000);
+    return;
+  }
+  const error = node("div", undefined, "empty-state interaction-error");
+  error.append(node("h2", "操作失败"), node("p", "请稍后重试。"));
+  elements.list.replaceChildren(error);
 }
 
 function runPostBoot(action) {
-  Promise.resolve().then(action).catch(reportActionError);
+  Promise.resolve().then(action).catch(showInteractionError);
 }
 
 function node(tag, text, className) {
@@ -129,6 +139,7 @@ async function loadFacets() {
 function makePill(text) { return node("span", text, "pill"); }
 
 function renderList(items) {
+  clearListInteractionError();
   elements.list.replaceChildren();
   if (!items.length) {
     const empty = node("div", undefined, "empty-state");
@@ -185,7 +196,7 @@ async function selectItem(key) {
     || selectedKey !== state.selectedKey) return;
   state.selectedItem = item;
   renderDetail(item);
-  request(`${endpoint}/${encodeURIComponent(selectedKey)}/view`, { method: "POST", body: "{}" }).catch(() => {});
+  request(`${endpoint}/${encodeURIComponent(selectedKey)}/view`, { method: "POST", body: "{}" }).catch(showInteractionError);
 }
 
 function renderTags(values) {
