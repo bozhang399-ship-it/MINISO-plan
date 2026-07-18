@@ -14,6 +14,7 @@ const state = {
   listRequestVersion: 0,
   detailRequestVersion: 0,
   modeRequestVersion: 0,
+  statusTimer: null,
 };
 
 const elements = Object.fromEntries([
@@ -43,6 +44,16 @@ async function request(path, options = {}) {
   const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
+}
+
+function reportActionError() {
+  clearTimeout(state.statusTimer);
+  elements.saveStatus.textContent = "操作失败，请稍后重试";
+  state.statusTimer = setTimeout(() => { elements.saveStatus.textContent = ""; }, 3000);
+}
+
+function runPostBoot(action) {
+  Promise.resolve().then(action).catch(reportActionError);
 }
 
 function node(tag, text, className) {
@@ -142,7 +153,7 @@ function renderList(items) {
     card.append(meta, node("h3", title));
     if (state.mode === "assets" && state.showZh && item.zh_title) card.append(node("p", item.title, "zh-line"));
     card.append(node("p", summary));
-    card.addEventListener("click", () => selectItem(key));
+    card.addEventListener("click", () => runPostBoot(() => selectItem(key)));
     elements.list.append(card);
   });
 }
@@ -261,22 +272,44 @@ function refreshAfterFilter() {
   state.detailRequestVersion += 1;
   state.selectedKey = null;
   state.selectedItem = null;
-  loadItems();
+  return loadItems();
 }
 
-elements.search.addEventListener("input", debounce(() => { state.q = elements.search.value.trim(); refreshAfterFilter(); }));
-elements.clearSearch.addEventListener("click", () => { elements.search.value = ""; state.q = ""; refreshAfterFilter(); });
-elements.topic.addEventListener("change", () => { state.topic = elements.topic.value; refreshAfterFilter(); });
-elements.type.addEventListener("change", () => { state.type = elements.type.value; refreshAfterFilter(); });
-elements.version.addEventListener("change", () => { state.version = elements.version.value; refreshAfterFilter(); });
-elements.category.addEventListener("change", () => { state.category = elements.category.value; refreshAfterFilter(); });
-elements.favoriteOnly.addEventListener("change", () => { state.favorite = elements.favoriteOnly.checked; refreshAfterFilter(); });
+elements.search.addEventListener("input", debounce(() => {
+  state.q = elements.search.value.trim();
+  runPostBoot(refreshAfterFilter);
+}));
+elements.clearSearch.addEventListener("click", () => {
+  elements.search.value = "";
+  state.q = "";
+  runPostBoot(refreshAfterFilter);
+});
+elements.topic.addEventListener("change", () => {
+  state.topic = elements.topic.value;
+  runPostBoot(refreshAfterFilter);
+});
+elements.type.addEventListener("change", () => {
+  state.type = elements.type.value;
+  runPostBoot(refreshAfterFilter);
+});
+elements.version.addEventListener("change", () => {
+  state.version = elements.version.value;
+  runPostBoot(refreshAfterFilter);
+});
+elements.category.addEventListener("change", () => {
+  state.category = elements.category.value;
+  runPostBoot(refreshAfterFilter);
+});
+elements.favoriteOnly.addEventListener("change", () => {
+  state.favorite = elements.favoriteOnly.checked;
+  runPostBoot(refreshAfterFilter);
+});
 elements.showZh.addEventListener("change", () => { state.showZh = elements.showZh.checked; renderList(state.listItems); if (state.selectedItem) renderDetail(state.selectedItem); });
-elements.reload.addEventListener("click", async () => { await loadFacets(); await loadItems(false); });
-elements.favoriteButton.addEventListener("click", () => savePersonal({ favorite: !state.selectedItem?.favorite }));
-elements.copyButton.addEventListener("click", copyPrompt);
-elements.save.addEventListener("click", () => savePersonal());
-document.querySelectorAll('input[name="libraryMode"]').forEach((input) => input.addEventListener("change", () => switchMode(input.value)));
+elements.reload.addEventListener("click", () => runPostBoot(async () => { await loadFacets(); await loadItems(false); }));
+elements.favoriteButton.addEventListener("click", () => runPostBoot(() => savePersonal({ favorite: !state.selectedItem?.favorite })));
+elements.copyButton.addEventListener("click", () => runPostBoot(copyPrompt));
+elements.save.addEventListener("click", () => runPostBoot(savePersonal));
+document.querySelectorAll('input[name="libraryMode"]').forEach((input) => input.addEventListener("change", () => runPostBoot(() => switchMode(input.value))));
 
 async function boot() {
   try { updateModeChrome(); await loadFacets(); await loadItems(); }
