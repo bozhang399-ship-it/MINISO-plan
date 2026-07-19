@@ -64,6 +64,8 @@ class ProductPilotService:
             raise ConflictError(f"unsupported review gate: {gate}")
         if run.state is not RunState.TREND_REVIEW:
             raise ConflictError(f"run is not awaiting review: {run.state.value}")
+        with self._lock:
+            self._restore_pending_run(run)
         try:
             existing_reviews = self.repository.list_reviews(run_id)
         except KeyError as exc:
@@ -91,6 +93,19 @@ class ProductPilotService:
     @staticmethod
     def _config(run: RunRecord) -> dict[str, dict[str, str]]:
         return {"configurable": {"thread_id": run.thread_id}}
+
+    def _restore_pending_run(self, run: RunRecord) -> None:
+        snapshot = self._graph.get_state(self._config(run))
+        if snapshot.next == ("trend_review",):
+            return
+        input_state = run.checkpoint.get("input_state")
+        if not isinstance(input_state, dict):
+            raise ConflictError(f"run checkpoint cannot be restored: {run.id}")
+        restored = self._graph.invoke(input_state, self._config(run))
+        if restored.get("state") != RunState.TREND_REVIEW.value:
+            raise ConflictError(f"run checkpoint restored to unexpected state: {run.id}")
+        if not restored.get("__interrupt__"):
+            raise ConflictError(f"run checkpoint has no pending review: {run.id}")
 
     def _persist_graph_result(self, run: RunRecord, result: dict[str, object]) -> RunRecord:
         state = RunState(str(result["state"]))

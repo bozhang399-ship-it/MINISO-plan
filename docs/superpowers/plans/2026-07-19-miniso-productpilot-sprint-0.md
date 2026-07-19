@@ -1,6 +1,6 @@
-# MINISO ProductPilot Sprint 0 Implementation Plan
+﻿# MINISO ProductPilot Sprint 0 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Build a reproducible ProductPilot foundation that can create a project, start a bounded workflow run, persist its business state, pause at a human review gate, resume it, and expose the lifecycle through tested APIs.
 
@@ -41,7 +41,7 @@ productpilot/
 - Create: `productpilot/src/productpilot/__init__.py`
 - Create: `productpilot/tests/test_package.py`
 
-- [ ] **Step 1: Write the failing package import test**
+- [x] **Step 1: Write the failing package import test**
 
 ```python
 def test_package_exposes_version() -> None:
@@ -50,13 +50,13 @@ def test_package_exposes_version() -> None:
     assert productpilot.__version__ == "0.1.0"
 ```
 
-- [ ] **Step 2: Run the test and verify import failure**
+- [x] **Step 2: Run the test and verify import failure**
 
 Run: `python -m pytest productpilot/tests/test_package.py -v`
 
 Expected: FAIL with `ModuleNotFoundError: No module named 'productpilot'`.
 
-- [ ] **Step 3: Add package metadata and dependencies**
+- [x] **Step 3: Add package metadata and dependencies**
 
 ```toml
 [build-system]
@@ -96,7 +96,7 @@ where = ["src"]
 __version__ = "0.1.0"
 ```
 
-- [ ] **Step 4: Install the package and rerun the test**
+- [x] **Step 4: Install the package and rerun the test**
 
 Run: `python -m pip install -e "./productpilot[test]"`
 
@@ -106,7 +106,7 @@ Run: `python -m pytest productpilot/tests/test_package.py -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit the scaffold**
+- [x] **Step 5: Commit the scaffold**
 
 ```bash
 git add productpilot/pyproject.toml productpilot/src/productpilot/__init__.py productpilot/tests/test_package.py
@@ -119,7 +119,7 @@ git commit -m "build: scaffold ProductPilot package"
 - Create: `productpilot/src/productpilot/domain.py`
 - Create: `productpilot/tests/test_domain.py`
 
-- [ ] **Step 1: Write failing validation tests**
+- [x] **Step 1: Write failing validation tests**
 
 ```python
 from datetime import UTC, datetime
@@ -156,13 +156,13 @@ def test_run_json_schema_contains_state_enum() -> None:
     assert RunState.TREND_REVIEW.value in schema["$defs"]["RunState"]["enum"]
 ```
 
-- [ ] **Step 2: Run tests and verify missing models**
+- [x] **Step 2: Run tests and verify missing models**
 
 Run: `python -m pytest productpilot/tests/test_domain.py -v`
 
 Expected: FAIL because `productpilot.domain` does not exist.
 
-- [ ] **Step 3: Implement enums and models**
+- [x] **Step 3: Implement enums and models**
 
 ```python
 from datetime import UTC, datetime
@@ -236,13 +236,13 @@ class ReviewRecord(ReviewCreate):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 ```
 
-- [ ] **Step 4: Run domain tests**
+- [x] **Step 4: Run domain tests**
 
 Run: `python -m pytest productpilot/tests/test_domain.py -v`
 
 Expected: all tests PASS.
 
-- [ ] **Step 5: Commit domain contracts**
+- [x] **Step 5: Commit domain contracts**
 
 ```bash
 git add productpilot/src/productpilot/domain.py productpilot/tests/test_domain.py
@@ -255,7 +255,7 @@ git commit -m "feat: define ProductPilot domain contracts"
 - Create: `productpilot/src/productpilot/repository.py`
 - Create: `productpilot/tests/test_repository.py`
 
-- [ ] **Step 1: Write failing persistence test**
+- [x] **Step 1: Write failing persistence test**
 
 ```python
 from productpilot.domain import ProjectCreate, RunRecord, RunState
@@ -285,13 +285,13 @@ def test_run_survives_repository_reopen(tmp_path) -> None:
     assert restored.checkpoint == {"evidence_count": 0}
 ```
 
-- [ ] **Step 2: Run test and verify repository is missing**
+- [x] **Step 2: Run test and verify repository is missing**
 
 Run: `python -m pytest productpilot/tests/test_repository.py -v`
 
 Expected: FAIL because `SqliteRepository` is not defined.
 
-- [ ] **Step 3: Implement repository protocol and adapter**
+- [x] **Step 3: Implement repository protocol and adapter**
 
 Implement `ProjectRepository` as a `Protocol` with `create_project`, `get_project`, `create_run`, `get_run`, `update_run`, and `add_review`. Implement `SqliteRepository` using one `sqlite3.Connection`, `row_factory=sqlite3.Row`, foreign keys enabled, JSON encoded with `json.dumps`, UUIDs stored as text, and datetimes stored as ISO 8601 UTC strings.
 
@@ -324,7 +324,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 `update_run` must execute a single parameterized `UPDATE`, commit once, and raise `KeyError` when `cursor.rowcount != 1`. All deserialization must pass through `ProjectRecord.model_validate` or `RunRecord.model_validate`; never return raw dictionaries.
 
-- [ ] **Step 4: Add negative tests**
+- [x] **Step 4: Add negative tests**
 
 ```python
 import pytest
@@ -341,13 +341,13 @@ def test_update_unknown_run_raises_key_error(repository) -> None:
         repository.update_run(uuid4(), RunState.FAILED, {}, "missing")
 ```
 
-- [ ] **Step 5: Run repository tests**
+- [x] **Step 5: Run repository tests**
 
 Run: `python -m pytest productpilot/tests/test_repository.py -v`
 
 Expected: all tests PASS, including reopen persistence.
 
-- [ ] **Step 6: Commit persistence adapter**
+- [x] **Step 6: Commit persistence adapter**
 
 ```bash
 git add productpilot/src/productpilot/repository.py productpilot/tests/test_repository.py
@@ -360,7 +360,7 @@ git commit -m "feat: persist ProductPilot runs in SQLite"
 - Create: `productpilot/src/productpilot/workflow.py`
 - Create: `productpilot/tests/test_workflow.py`
 
-- [ ] **Step 1: Write failing transition tests**
+- [x] **Step 1: Write failing transition tests**
 
 ```python
 from langgraph.checkpoint.memory import InMemorySaver
@@ -389,13 +389,13 @@ def test_approved_graph_resumes_to_completed() -> None:
     assert result["events"][-1] == "trend_approved"
 ```
 
-- [ ] **Step 2: Run tests and verify graph builder is missing**
+- [x] **Step 2: Run tests and verify graph builder is missing**
 
 Run: `python -m pytest productpilot/tests/test_workflow.py -v`
 
 Expected: FAIL because `build_sprint0_graph` is not defined.
 
-- [ ] **Step 3: Implement the minimal bounded graph**
+- [x] **Step 3: Implement the minimal bounded graph**
 
 ```python
 from typing import Annotated, TypedDict
@@ -439,17 +439,17 @@ def build_sprint0_graph(checkpointer):
     return builder.compile(checkpointer=checkpointer)
 ```
 
-- [ ] **Step 4: Add rejection and thread-isolation tests**
+- [x] **Step 4: Add rejection and thread-isolation tests**
 
 Test that `REJECT` finishes in `FAILED`, and that `run-3` cannot resume the interrupt created for `run-2`. Use a fresh `thread_id` for each test.
 
-- [ ] **Step 5: Run workflow tests**
+- [x] **Step 5: Run workflow tests**
 
 Run: `python -m pytest productpilot/tests/test_workflow.py -v`
 
 Expected: all tests PASS; no network or LLM credential is required.
 
-- [ ] **Step 6: Commit workflow**
+- [x] **Step 6: Commit workflow**
 
 ```bash
 git add productpilot/src/productpilot/workflow.py productpilot/tests/test_workflow.py
@@ -464,7 +464,7 @@ git commit -m "feat: add bounded Sprint 0 workflow"
 - Create: `productpilot/tests/conftest.py`
 - Create: `productpilot/tests/test_api.py`
 
-- [ ] **Step 1: Write failing API lifecycle test**
+- [x] **Step 1: Write failing API lifecycle test**
 
 ```python
 def test_project_run_review_lifecycle(client) -> None:
@@ -497,35 +497,35 @@ def test_project_run_review_lifecycle(client) -> None:
     assert restored.json()["state"] == "COMPLETED"
 ```
 
-- [ ] **Step 2: Run test and verify API is missing**
+- [x] **Step 2: Run test and verify API is missing**
 
 Run: `python -m pytest productpilot/tests/test_api.py -v`
 
 Expected: FAIL because `productpilot.api` does not exist.
 
-- [ ] **Step 3: Implement application service**
+- [x] **Step 3: Implement application service**
 
 `ProductPilotService` owns a repository, one compiled graph, and a lock protecting the process-local checkpointer. Its public contract is `create_project(command: ProjectCreate) -> ProjectRecord`, `start_run(project_id: UUID) -> RunRecord`, `get_run(run_id: UUID) -> RunRecord`, and `review(run_id: UUID, gate: str, command: ReviewCreate) -> RunRecord`.
 
 `start_run` must create the repository record first, invoke the graph with `thread_id=run.thread_id`, then persist the returned business state and event list. `review` must reject gates other than `TREND_REVIEW`, store the review record, resume with `Command(resume={"decision": command.decision.value})`, and persist the terminal state. Convert missing IDs to a domain `NotFoundError` and invalid state transitions to `ConflictError`.
 
-- [ ] **Step 4: Implement FastAPI routers**
+- [x] **Step 4: Implement FastAPI routers**
 
 Create `projects_router` and `runs_router`. Bind these exact contracts: `POST /projects` receives `ProjectCreate`, returns `ProjectRecord`, and uses status 201; `POST /projects/{project_id}/runs` returns `RunRecord` with status 202; `GET /runs/{run_id}` returns `RunRecord`; `POST /runs/{run_id}/reviews/{gate}` receives `ReviewCreate` and returns the updated `RunRecord`.
 
 Register exception handlers returning `404` for `NotFoundError` and `409` for `ConflictError`. Build the application through `create_app(database_path: Path) -> FastAPI`; tests inject a temporary path. Export `app = create_app(Path(os.getenv("PRODUCTPILOT_DB", "productpilot.db")))` so the documented Uvicorn command has a real import target.
 
-- [ ] **Step 5: Add API failure tests**
+- [x] **Step 5: Add API failure tests**
 
 Test these exact cases: empty category returns `422`; unknown project returns `404`; reviewing a run twice returns `409`; unsupported gate returns `409`; unknown run returns `404`.
 
-- [ ] **Step 6: Run API tests**
+- [x] **Step 6: Run API tests**
 
 Run: `python -m pytest productpilot/tests/test_api.py -v`
 
 Expected: all lifecycle and failure tests PASS.
 
-- [ ] **Step 7: Commit service and API**
+- [x] **Step 7: Commit service and API**
 
 ```bash
 git add productpilot/src/productpilot/service.py productpilot/src/productpilot/api.py productpilot/tests/conftest.py productpilot/tests/test_api.py
@@ -540,7 +540,7 @@ git commit -m "feat: expose ProductPilot Sprint 0 lifecycle API"
 - Create: `productpilot/README.md`
 - Create: `productpilot/tests/test_smoke.py`
 
-- [ ] **Step 1: Add deterministic input fixture**
+- [x] **Step 1: Add deterministic input fixture**
 
 ```json
 {
@@ -551,7 +551,7 @@ git commit -m "feat: expose ProductPilot Sprint 0 lifecycle API"
 }
 ```
 
-- [ ] **Step 2: Write end-to-end smoke test**
+- [x] **Step 2: Write end-to-end smoke test**
 
 Load the JSON fixture, create a project, start a run, assert `TREND_REVIEW`, close the first app/repository, create a second app pointing at the same SQLite file, assert the run still exists, then approve it and assert `COMPLETED`. Because the official Sprint 0 graph checkpointer is process-local, construct the second service with a workflow recovery helper that reconstructs the pending graph from the persisted `RunRecord.checkpoint` before applying the review.
 
@@ -559,11 +559,11 @@ Run: `python -m pytest productpilot/tests/test_smoke.py -v`
 
 Expected before recovery helper: FAIL because the second graph has no pending interrupt.
 
-- [ ] **Step 3: Implement process-restart recovery**
+- [x] **Step 3: Implement process-restart recovery**
 
 Add `restore_pending_run(run: RunRecord)` to `ProductPilotService`. For `TREND_REVIEW`, invoke the deterministic graph from its initial input with the same `thread_id` to recreate the interrupt, verify the new state is `TREND_REVIEW`, and only then accept `Command(resume=review_payload)`. This is a Sprint 0 compatibility bridge; tag the checkpoint payload with `{"workflow_version": "sprint0-v1"}` so a later durable LangGraph checkpointer can replace it safely.
 
-- [ ] **Step 4: Add future-compatible compose services**
+- [x] **Step 4: Add future-compatible compose services**
 
 ```yaml
 services:
@@ -602,7 +602,7 @@ volumes:
 
 The application must not depend on these services in Sprint 0. Document that this machine currently lacks Docker, so `docker compose config` and container health checks must run once Docker Desktop is installed.
 
-- [ ] **Step 5: Document exact local commands**
+- [x] **Step 5: Document exact local commands**
 
 `README.md` must include:
 
@@ -615,7 +615,7 @@ python -m venv .venv
 
 Document endpoints, SQLite location, fixture path, Sprint 0 limitations, and the production adapter boundary.
 
-- [ ] **Step 6: Run complete quality gate**
+- [x] **Step 6: Run complete quality gate**
 
 Run: `python -m pytest productpilot/tests -v --cov=productpilot --cov-report=term-missing`
 
@@ -629,7 +629,7 @@ Run when Docker becomes available: `docker compose -f productpilot/compose.yaml 
 
 Expected: normalized Compose configuration and exit code 0.
 
-- [ ] **Step 7: Commit Sprint 0 acceptance assets**
+- [x] **Step 7: Commit Sprint 0 acceptance assets**
 
 ```bash
 git add productpilot/data/fixtures/sprint0_project.json productpilot/compose.yaml productpilot/README.md productpilot/tests/test_smoke.py productpilot/src/productpilot/service.py
