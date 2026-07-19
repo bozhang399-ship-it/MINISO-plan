@@ -6,7 +6,7 @@
 
 **Architecture:** Create an isolated Python package under `productpilot/`. Pydantic models define immutable cross-layer contracts, a SQLite repository persists project/run/review records, LangGraph owns deterministic workflow routing with an official in-memory checkpointer for the first process-local graph, and FastAPI exposes thin validated endpoints. Repository and checkpointer construction remain injectable so PostgreSQL and durable LangGraph checkpoints can replace local adapters without changing domain models or routes.
 
-**Tech Stack:** Python 3.12, FastAPI 0.128.x, Pydantic 2.x, LangGraph 1.0.x, pytest 8.x, standard-library SQLite, Uvicorn, Docker Compose specification
+**Tech Stack:** Python 3.12, FastAPI 0.128+, Pydantic 2.x, LangGraph 1.x, pytest 8-9, standard-library SQLite, Uvicorn, Docker Compose specification
 
 ---
 
@@ -60,16 +60,16 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'productpilot'`.
 
 ```toml
 [build-system]
-requires = ["hatchling>=1.27,<2"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=69,<80"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "miniso-productpilot"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi>=0.128,<0.129",
-  "langgraph>=1.0,<1.1",
+  "fastapi>=0.128,<1",
+  "langgraph>=1.0,<2",
   "pydantic>=2.10,<3",
   "uvicorn[standard]>=0.34,<1",
 ]
@@ -77,16 +77,19 @@ dependencies = [
 [project.optional-dependencies]
 test = [
   "httpx>=0.28,<1",
-  "pytest>=8.3,<9",
-  "pytest-cov>=6,<7",
+  "pytest>=8.3,<10",
+  "pytest-cov>=6,<8",
 ]
 
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers"
 testpaths = ["tests"]
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/productpilot"]
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
 ```
 
 ```python
